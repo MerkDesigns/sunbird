@@ -25,6 +25,8 @@ mod emoji;
 mod fetch;
 mod forward;
 mod gateway_send;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod go_live;
 mod gpui;
 mod gpui_font;
 mod gpui_theme;
@@ -325,6 +327,8 @@ pub fn prepare(home: &Path) -> Result<(), Error> {
    feature("context_menu", || context_menu::install(&image, &ix));
    feature("double_click", || double_click::pane::install(&ix));
    feature("client_commands", || client_commands::install(&image, &ix));
+   #[cfg(all(windows, target_arch = "x86_64"))]
+   go_live::install(&image, &ix);
    let header = X86_CODE.then(|| headers::locate(&image, &ix));
    feature("accessories", || accessories::install(&image, &ix));
    feature("members", || members::install(&image, &ix));
@@ -943,10 +947,18 @@ impl Platform for Desktop {
       &self,
       ctx: &Ctx<'js>,
       plugin: &str,
-      _permissions: &Permissions,
+      #[cfg_attr(
+         not(all(windows, target_arch = "x86_64")),
+         expect(unused_variables, reason = "only the Windows Go Live API reads them")
+      )]
+      permissions: &Permissions,
       api: &Object<'js>,
       messages: &Object<'js>,
    ) -> rquickjs::Result<()> {
+      #[cfg(all(windows, target_arch = "x86_64"))]
+      if permissions.allows(phoenix_runtime::permissions::Permission::GoLive) {
+         go_live::api(ctx, api, plugin)?;
+      }
       js::ui::desktop_patch_api(ctx, plugin, api, messages)
    }
 
@@ -955,6 +967,8 @@ impl Platform for Desktop {
    }
 
    fn unload(&self, ctx: &Ctx<'_>, plugin: &str) {
+      #[cfg(all(windows, target_arch = "x86_64"))]
+      go_live::unload(plugin);
       js::unload(ctx, plugin);
    }
 
